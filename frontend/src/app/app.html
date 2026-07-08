@@ -1,0 +1,179 @@
+<main class="shell">
+  <header class="header">
+    <h1>🥗 NourishBot</h1>
+    <p class="tagline">Your AI nutrition coach — powered by Claude vision + multi-agent analysis</p>
+  </header>
+
+  <section class="grid">
+    <!-- ============ INPUT PANEL ============ -->
+    <div class="card">
+      <h2>1 · Upload a photo</h2>
+
+      <div
+        class="dropzone"
+        [class.has-image]="previewUrl()"
+        (drop)="onDrop($event)"
+        (dragover)="onDragOver($event)"
+        (click)="fileInput.click()"
+      >
+        @if (previewUrl(); as url) {
+          <img [src]="url" alt="Selected food photo" class="preview" />
+        } @else {
+          <p>📷 Drag a photo here or <span class="link">browse</span></p>
+          <p class="hint">A finished meal for analysis, or fridge contents for recipes</p>
+        }
+      </div>
+      <input #fileInput type="file" accept="image/*" hidden (change)="onFileSelected($event)" />
+
+      <h2>2 · Dietary notes <span class="optional">(optional)</span></h2>
+      <input
+        type="text"
+        class="text-input"
+        placeholder="e.g. vegan, no nuts, low sodium…"
+        [(ngModel)]="dietaryRestrictions"
+      />
+
+      <h2>3 · Choose a workflow</h2>
+      <div class="toggle">
+        <button
+          type="button"
+          [class.active]="workflow() === 'analysis'"
+          (click)="setWorkflow('analysis')"
+        >
+          📊 Nutrition Analysis
+        </button>
+        <button
+          type="button"
+          [class.active]="workflow() === 'recipe'"
+          (click)="setWorkflow('recipe')"
+        >
+          🍳 Recipe Ideas
+        </button>
+      </div>
+
+      <div class="actions">
+        <button
+          type="button"
+          class="primary"
+          [disabled]="!imageFile() || loading()"
+          (click)="analyze()"
+        >
+          @if (loading()) { Analyzing… } @else { Analyze }
+        </button>
+        <button type="button" class="ghost" (click)="reset()" [disabled]="loading()">Reset</button>
+      </div>
+
+      @if (error(); as msg) {
+        <p class="error">⚠️ {{ msg }}</p>
+      }
+    </div>
+
+    <!-- ============ RESULTS PANEL ============ -->
+    <div class="card results">
+      @if (loading()) {
+        <div class="empty">
+          <div class="spinner"></div>
+          <p>The agent team is looking at your photo…</p>
+          <p class="hint">Vision analysis + structured nutrition reasoning takes ~15–30 s</p>
+        </div>
+      } @else if (analysis; as a) {
+        <h2>{{ a.result.dish }}</h2>
+
+        <div class="macro-cards">
+          <div class="macro"><span class="value">{{ a.result.total_calories }}</span><span class="label">kcal total</span></div>
+          <div class="macro"><span class="value">{{ a.result.nutrients.protein }}</span><span class="label">protein</span></div>
+          <div class="macro"><span class="value">{{ a.result.nutrients.carbohydrates }}</span><span class="label">carbs</span></div>
+          <div class="macro"><span class="value">{{ a.result.nutrients.fats }}</span><span class="label">fats</span></div>
+          <div class="macro"><span class="value">{{ a.result.nutrients.fiber }}</span><span class="label">fiber</span></div>
+        </div>
+
+        <h3>On your plate</h3>
+        <table>
+          <thead><tr><th>Item</th><th>Portion</th><th>Calories</th></tr></thead>
+          <tbody>
+            @for (item of a.result.items; track item.name) {
+              <tr><td>{{ item.name }}</td><td>{{ item.portion }}</td><td>{{ item.calories }}</td></tr>
+            }
+          </tbody>
+        </table>
+
+        @if (a.result.nutrients.vitamins.length) {
+          <h3>Vitamins</h3>
+          <div class="chips">
+            @for (v of a.result.nutrients.vitamins; track v.name) {
+              <span class="chip">{{ v.name }} · {{ v.percentage_dv }}</span>
+            }
+          </div>
+        }
+        @if (a.result.nutrients.minerals.length) {
+          <h3>Minerals</h3>
+          <div class="chips">
+            @for (m of a.result.nutrients.minerals; track m.name) {
+              <span class="chip">{{ m.name }} · {{ m.amount }}</span>
+            }
+          </div>
+        }
+
+        <h3>Health evaluation</h3>
+        <p>{{ a.result.health_evaluation }}</p>
+
+        <h3>Coach's tips</h3>
+        <ul>
+          @for (tip of a.result.coaching_tips; track tip) {
+            <li>{{ tip }}</li>
+          }
+        </ul>
+
+        <p class="disclaimer">{{ a.disclaimer }}</p>
+      } @else if (recipes; as r) {
+        <h2>Recipe ideas</h2>
+
+        <p class="detected">
+          <strong>Detected:</strong> {{ r.detected.ingredients.join(', ') }}
+        </p>
+        @if (r.detected.excluded.length) {
+          <p class="excluded">
+            <strong>Filtered out (dietary):</strong> {{ r.detected.excluded.join(', ') }}
+          </p>
+        }
+
+        @for (recipe of r.result.recipes; track recipe.title) {
+          <div class="recipe">
+            <h3>{{ recipe.title }}</h3>
+            <p class="meta">{{ recipe.difficulty }} · ~{{ recipe.time_minutes }} min</p>
+            <p class="fit">{{ recipe.why_it_fits }}</p>
+            <details>
+              <summary>Ingredients & steps</summary>
+              <ul>
+                @for (ing of recipe.ingredients; track ing) { <li>{{ ing }}</li> }
+              </ul>
+              <ol>
+                @for (step of recipe.instructions; track step) { <li>{{ step }}</li> }
+              </ol>
+            </details>
+          </div>
+        }
+
+        @if (r.result.shopping_additions.length) {
+          <h3>Small additions to buy</h3>
+          <div class="chips">
+            @for (item of r.result.shopping_additions; track item) {
+              <span class="chip">{{ item }}</span>
+            }
+          </div>
+        }
+
+        <p class="disclaimer">{{ r.disclaimer }}</p>
+      } @else {
+        <div class="empty">
+          <p>🍽️ Results will appear here</p>
+          <p class="hint">Upload a photo and hit Analyze to get started</p>
+        </div>
+      }
+    </div>
+  </section>
+
+  <footer class="footer">
+    Educational demo · estimates are approximate · consult a professional for medical advice
+  </footer>
+</main>
